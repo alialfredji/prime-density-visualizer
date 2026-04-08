@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Prime Number Density — Visualized</title>
+  <meta name="description" content="How prime number density decreases as ranges grow, explained through the Prime Number Theorem with interactive charts."/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d1a;
+      --surface: #16162a;
+      --border: #252540;
+      --purple: #a78bfa;
+      --purple-dim: rgba(167,139,250,0.15);
+      --blue: #60a5fa;
+      --teal: #2dd4bf;
+      --red: #f87171;
+      --amber: #fbbf24;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --label: #94a3b8;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 48px 24px 80px;
+      line-height: 1.6;
+    }
+
+    header {
+      text-align: center;
+      max-width: 700px;
+      margin: 0 auto 56px;
+    }
+    header .eyebrow {
+      font-size: 0.75rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--purple);
+      margin-bottom: 12px;
+    }
+    header h1 {
+      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      font-weight: 800;
+      color: var(--text);
+      letter-spacing: -0.03em;
+      margin-bottom: 16px;
+    }
+    header h1 span { color: var(--purple); }
+    header p {
+      font-size: 1rem;
+      color: var(--muted);
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    .section-label {
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+      padding-left: 4px;
+    }
+
+    /* Stat strip */
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      max-width: 1100px;
+      margin: 0 auto 48px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 16px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, var(--purple-dim), transparent 60%);
+      pointer-events: none;
+    }
+    .stat-card .range { font-size: 0.75rem; color: var(--muted); margin-bottom: 6px; }
+    .stat-card .count { font-size: 1.15rem; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
+    .stat-card .pct { font-size: 1.4rem; font-weight: 800; color: var(--purple); }
+    .stat-card .accuracy { font-size: 0.78rem; color: var(--teal); margin-top: 4px; }
+    .stat-card .drop { font-size: 0.72rem; color: var(--red); margin-top: 3px; }
+
+    /* Charts grid */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      max-width: 1100px;
+      margin: 0 auto 20px;
+    }
+    @media (max-width: 700px) { .charts-grid { grid-template-columns: 1fr; } }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+    .chart-card.wide { grid-column: 1 / -1; }
+    .chart-card h3 {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--label);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      margin-bottom: 20px;
+    }
+
+    /* Table */
+    .table-wrap {
+      max-width: 1100px;
+      margin: 0 auto 48px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    thead tr { background: rgba(167,139,250,0.08); }
+    th {
+      padding: 14px 20px;
+      text-align: left;
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    td {
+      padding: 13px 20px;
+      border-top: 1px solid var(--border);
+      color: var(--text);
+    }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    td.mono { font-variant-numeric: tabular-nums; }
+    td.pct-prime { color: var(--purple); font-weight: 700; }
+    td.accuracy { color: var(--teal); font-weight: 600; }
+    td.drop-cell { color: var(--red); font-size: 0.82rem; }
+    td.baseline { color: var(--muted); font-size: 0.82rem; }
+    .est-badge {
+      display: inline-block;
+      font-size: 0.65rem;
+      background: rgba(251,191,36,0.15);
+      color: var(--amber);
+      border: 1px solid rgba(251,191,36,0.3);
+      border-radius: 4px;
+      padding: 1px 5px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    /* PNT box */
+    .theorem-box {
+      max-width: 1100px;
+      margin: 0 auto 48px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--purple);
+      border-radius: 16px;
+      padding: 28px 32px;
+    }
+    .theorem-box h3 {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--purple);
+      margin-bottom: 12px;
+    }
+    .theorem-box p { color: var(--label); font-size: 0.95rem; margin-bottom: 10px; }
+    .theorem-box .formula {
+      font-family: 'Georgia', serif;
+      font-size: 1.3rem;
+      color: var(--text);
+      text-align: center;
+      padding: 16px;
+      background: rgba(167,139,250,0.06);
+      border-radius: 10px;
+      margin: 16px 0;
+      letter-spacing: 0.02em;
+    }
+    .theorem-box .note { font-size: 0.82rem; color: var(--muted); }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 48px;
+    }
+    footer a { color: var(--purple); text-decoration: none; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="eyebrow">Mathematics · Number Theory</div>
+    <h1>Prime Number <span>Density</span> Visualized</h1>
+    <p>How prime numbers thin out as ranges grow — from 100K all the way to 10 billion — and what this reveals about that viral "95% accuracy" algorithm.</p>
+  </header>
+
+  <div style="max-width:1100px;margin:0 auto 16px;">
+    <div class="section-label">Key Stats — All Ranges</div>
+  </div>
+
+  <div class="stat-strip">
+    <div class="stat-card">
+      <div class="range">0 – 100,000</div>
+      <div class="count">9,592 primes</div>
+      <div class="pct">9.59%</div>
+      <div class="accuracy">↳ false accuracy: 90.41%</div>
+      <div class="drop">baseline</div>
+    </div>
+    <div class="stat-card">
+      <div class="range">0 – 1,000,000</div>
+      <div class="count">78,498 primes</div>
+      <div class="pct">7.85%</div>
+      <div class="accuracy">↳ false accuracy: 92.15%</div>
+      <div class="drop">↓ −1.74 pp</div>
+    </div>
+    <div class="stat-card">
+      <div class="range">0 – 10,000,000</div>
+      <div class="count">664,579 primes</div>
+      <div class="pct">6.65%</div>
+      <div class="accuracy">↳ false accuracy: 93.35%</div>
+      <div class="drop">↓ −1.20 pp</div>
+    </div>
+    <div class="stat-card">
+      <div class="range">0 – 100,000,000</div>
+      <div class="count">5,761,455 primes</div>
+      <div class="pct">5.76%</div>
+      <div class="accuracy">↳ false accuracy: 94.24%</div>
+      <div class="drop">↓ −0.88 pp</div>
+    </div>
+    <div class="stat-card">
+      <div class="range">0 – 1,000,000,000</div>
+      <div class="count">50,847,534 primes</div>
+      <div class="pct">5.08%</div>
+      <div class="accuracy">↳ false accuracy: 94.92%</div>
+      <div class="drop">↓ −0.68 pp</div>
+    </div>
+    <div class="stat-card">
+      <div class="range">0 – 10,000,000,000</div>
+      <div class="count">455,052,511 primes</div>
+      <div class="pct">4.55%</div>
+      <div class="accuracy">↳ false accuracy: 95.45%</div>
+      <div class="drop">↓ −0.53 pp</div>
+    </div>
+  </div>
+
+  <div style="max-width:1100px;margin:0 auto 16px;">
+    <div class="section-label">Charts</div>
+  </div>
+
+  <div class="charts-grid">
+    <div class="chart-card">
+      <h3>% of Integers that are Prime</h3>
+      <canvas id="pctChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Accuracy of <code style="color:var(--red);font-size:0.9em">return false</code> by Range</h3>
+      <canvas id="accuracyChart"></canvas>
+    </div>
+    <div class="chart-card wide">
+      <h3>Density Drop per 10× Expansion (percentage points)</h3>
+      <canvas id="dropChart"></canvas>
+    </div>
+  </div>
+
+  <div style="max-width:1100px;margin:0 auto 16px;margin-top:36px;">
+    <div class="section-label">Full Data Table</div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Range</th>
+          <th>Prime Count</th>
+          <th>% Prime</th>
+          <th><code>return false</code> Accuracy</th>
+          <th>Drop from Previous</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>0 – 100,000</td>
+          <td class="mono">9,592</td>
+          <td class="pct-prime">9.5920%</td>
+          <td class="accuracy">90.4080%</td>
+          <td class="baseline">baseline</td>
+        </tr>
+        <tr>
+          <td>0 – 1,000,000</td>
+          <td class="mono">78,498</td>
+          <td class="pct-prime">7.8498%</td>
+          <td class="accuracy">92.1502%</td>
+          <td class="drop-cell">−1.74 pp (−18.2% rel.)</td>
+        </tr>
+        <tr>
+          <td>0 – 10,000,000</td>
+          <td class="mono">664,579</td>
+          <td class="pct-prime">6.6458%</td>
+          <td class="accuracy">93.3542%</td>
+          <td class="drop-cell">−1.20 pp (−15.3% rel.)</td>
+        </tr>
+        <tr>
+          <td>0 – 100,000,000</td>
+          <td class="mono">5,761,455</td>
+          <td class="pct-prime">5.7615%</td>
+          <td class="accuracy">94.2385%</td>
+          <td class="drop-cell">−0.88 pp (−13.3% rel.)</td>
+        </tr>
+        <tr>
+          <td>0 – 1,000,000,000</td>
+          <td class="mono">50,847,534</td>
+          <td class="pct-prime">5.0848%</td>
+          <td class="accuracy">94.9152%</td>
+          <td class="drop-cell">−0.68 pp (−11.8% rel.)</td>
+        </tr>
+        <tr>
+          <td>0 – 10,000,000,000</td>
+          <td class="mono">455,052,511</td>
+          <td class="pct-prime">4.5505%</td>
+          <td class="accuracy">95.4495%</td>
+          <td class="drop-cell">−0.53 pp (−10.5% rel.)</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="theorem-box">
+    <h3>The Prime Number Theorem</h3>
+    <p>Describes exactly why prime density decreases — and why it <em>never</em> reaches zero.</p>
+    <div class="formula">π(n) ≈ n / ln(n)</div>
+    <p>Where <strong>π(n)</strong> is the count of primes up to n. Prime density ≈ <strong>1/ln(n)</strong>. As n grows, ln(n) grows slowly (ln(10B) ≈ 23.0), so density falls gradually — but asymptotically approaches 0, never reaching it.</p>
+    <p class="note">The "return false" algorithm exploits this sparsity. It gets technically "more accurate" at larger scales — but it's still wrong on every single prime it misses. At 0–100K it reaches only 90.41%, not the claimed 95%. You'd need inputs up to ~10 billion before crossing that threshold.</p>
+  </div>
+
+  <footer>
+    Built with the Sieve of Eratosthenes · Verified via independent trial division · Data for 1B–10B from known prime counting tables
+    <br/><br/>
+    <a href="https://en.wikipedia.org/wiki/Prime_number_theorem" target="_blank">Prime Number Theorem →</a>
+  </footer>
+
+<script>
+  const labels = ['100K', '1M', '10M', '100M', '1B', '10B'];
+  const pctPrime = [9.5920, 7.8498, 6.6458, 5.7615, 5.0848, 4.5505];
+  const accuracy = [90.4080, 92.1502, 93.3542, 94.2385, 94.9152, 95.4495];
+  const drops = [1.7422, 1.2040, 0.8843, 0.6767, 0.5343];
+  const dropLabels = ['100K→1M', '1M→10M', '10M→100M', '100M→1B', '1B→10B'];
+
+  const grid = 'rgba(255,255,255,0.05)';
+  const tick = '#64748b';
+
+  const baseOpts = (yMin, yMax, suffix = '%') => ({
+    responsive: true,
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.parsed.y.toFixed(4)}${suffix}` } } },
+    scales: {
+      x: { ticks: { color: tick }, grid: { color: grid } },
+      y: { min: yMin, max: yMax, ticks: { color: tick, callback: v => v + suffix }, grid: { color: grid } }
+    }
+  });
+
+  new Chart(document.getElementById('pctChart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data: pctPrime,
+        borderColor: '#a78bfa',
+        backgroundColor: 'rgba(167,139,250,0.12)',
+        borderWidth: 2.5,
+        pointBackgroundColor: '#a78bfa',
+        pointRadius: 5,
+        pointHoverRadius: 8,
+        fill: true,
+        tension: 0.35,
+      }]
+    },
+    options: baseOpts(3, 11)
+  });
+
+  new Chart(document.getElementById('accuracyChart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data: accuracy,
+        borderColor: '#2dd4bf',
+        backgroundColor: 'rgba(45,212,191,0.1)',
+        borderWidth: 2.5,
+        pointBackgroundColor: '#2dd4bf',
+        pointRadius: 5,
+        pointHoverRadius: 8,
+        fill: true,
+        tension: 0.35,
+      }]
+    },
+    options: {
+      ...baseOpts(88, 97),
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => ` ${c.parsed.y.toFixed(4)}%` } },
+        annotation: {}
+      }
+    }
+  });
+
+  new Chart(document.getElementById('dropChart'), {
+    type: 'bar',
+    data: {
+      labels: dropLabels,
+      datasets: [{
+        data: drops,
+        backgroundColor: drops.map((_, i) => `rgba(248,113,113,${0.85 - i * 0.1})`),
+        borderColor: '#f87171',
+        borderWidth: 1.5,
+        borderRadius: 8,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` −${c.parsed.y.toFixed(4)} pp` } } },
+      scales: {
+        x: { ticks: { color: tick }, grid: { color: grid } },
+        y: { min: 0, max: 2.1, ticks: { color: tick, callback: v => '−' + v.toFixed(2) + ' pp' }, grid: { color: grid } }
+      }
+    }
+  });
+</script>
+</body>
+</html>
